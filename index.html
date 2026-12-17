@@ -75,7 +75,7 @@ main{max-width:640px;margin:0 auto;padding:12px}
     <div class="rodape"><button class="pri" type="button" id="btnExp">Enviar coleta (Bluetooth)</button><button type="button" id="btnSalvar">Salvar nos Downloads</button></div>
     <button type="button" id="btnLimpar" style="width:100%;margin-top:8px">Limpar coleta</button>
     <p class="sub" style="margin:8px 0 0">"Enviar" abre o compartilhar do celular: escolha Bluetooth e o PC. No ORVEX: Controle de validade › Coletor de bolso › Importar a coleta. A coleta fica guardada só neste celular até você limpar.</p>
-    <p class="sub" style="margin:6px 0 0">ORVEX Coletor 1.0.0 · <span id="offline"></span></p>
+    <p class="sub" style="margin:6px 0 0">ORVEX Coletor 1.0.1 · <span id="offline"></span></p>
   </section>
 </main>
 
@@ -95,9 +95,20 @@ dialog .bt{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
 #cam .bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px;background:#000c;color:#fff}
 #cam .bar button{background:#fff;color:#000}
 #camMsg{font-size:15px;align-self:center}
+#conf{position:absolute;left:0;right:0;bottom:62px;background:var(--card);color:var(--ink);padding:14px;border-radius:14px 14px 0 0;box-shadow:0 -4px 20px #0008}
+#conf .cf-nome{font-weight:700;font-size:17px;line-height:1.25}#conf .cf-nome.semcad{color:var(--warn)}
+#conf .cf-cod{color:var(--sub);font-size:13px;margin:2px 0 8px}
+#conf .cf-lin{display:grid;grid-template-columns:140px minmax(0,1fr);gap:8px}
+#conf .qtd{grid-template-columns:44px minmax(0,1fr) 44px}#conf .qtd input{font-size:20px;font-weight:700}
+#conf .cf-bt{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:8px;margin-top:10px}#conf .cf-bt button{min-height:54px;font-size:18px}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;z-index:30;display:none;max-width:90%}
 </style>
 <div id="cam" role="dialog" aria-label="Câmera"><video id="vid" playsinline muted></video><div class="mira" id="mira"></div>
+  <div id="conf" hidden>
+    <div class="cf-nome" id="cfNome"></div><div class="cf-cod" id="cfCod"></div>
+    <div class="cf-lin"><div class="qtd"><button type="button" id="cfMenos" aria-label="Menos">−</button><input id="cfQtd" inputmode="decimal" value="1" aria-label="Quantidade"><button type="button" id="cfMais" aria-label="Mais">+</button></div>
+      <input type="date" id="cfVenc" aria-label="Vencimento"></div>
+    <div class="cf-bt"><button type="button" id="cfDe">Ler de novo</button><button type="button" class="pri" id="cfOk">✓ Confirmar</button></div></div>
   <div class="bar" style="grid-template-columns:minmax(0,1fr) auto auto"><span id="camMsg">Aponte para o código de barras…</span><button type="button" id="camLuz" hidden>🔦 Luz</button><button type="button" id="camFim">Concluir</button></div></div>
 <div id="toast"></div>
 
@@ -154,16 +165,23 @@ function indexar() {
 const acharProd = cod => { const c = String(cod).trim(); return idx.b.get(c) || idx.c.get(c.toUpperCase()) || null; };
 
 /* ---------- incluir item ---------- */
-function incluir(cod, foto, continuo) {
+function incluir(cod, foto, continuo, qtd = 1, validade = '') {
   cod = String(cod || '').replace(/\s+/g, '').toUpperCase();
   if (!cod) { apito(false); msg('Não li nenhum código. Tente de novo com a etiqueta mais perto e com luz.', 'bad'); return; }
-  const p = acharProd(cod);
-  const ja = itens.find(i => i.barras === cod && !i.validade);
-  itens.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), barras: cod, codigo: p ? p.c : '', nome: p ? p.n : '', un: p ? p.u : '', qtd: 1, validade: '', obs: '', quando: new Date().toISOString(), fotos: foto ? [foto] : [] });
-  salvar(); desenhar(); apito(true);
-  msg(p ? `✓ ${p.n}` : `✓ ${cod} — não está na base (entra só com o código)`, p ? 'ok' : 'warn');
-  if (ja) msg(`✓ Bipado de novo: ${p ? p.n : cod}. Se for o mesmo lote, some na quantidade e apague a repetição.`, 'warn');
-  if (!continuo) { const v = document.querySelector('.item [data-v]'); if (v) v.focus(); }
+  const p = acharProd(cod); qtd = Number(String(qtd).replace(',', '.')) || 1;
+  /* mesmo código e mesmo vencimento: soma na mesma linha */
+  const ja = itens.find(i => i.barras === cod && (i.validade || '') === (validade || ''));
+  if (ja) {
+    ja.qtd = Math.round(((Number(ja.qtd) || 0) + qtd) * 1000) / 1000; if (foto && ja.fotos.length < 3 && !ja.fotos.length) ja.fotos.push(foto);
+    itens.splice(itens.indexOf(ja), 1); itens.unshift(ja);
+    salvar(); desenhar(); if (!continuo) apito(true);
+    msg(`✓ ${p ? p.n : cod}: somado, agora ${ja.qtd}`, 'ok');
+  } else {
+    itens.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), barras: cod, codigo: p ? p.c : '', nome: p ? p.n : '', un: p ? p.u : '', qtd, validade: validade || '', obs: '', quando: new Date().toISOString(), fotos: foto ? [foto] : [] });
+    salvar(); desenhar(); if (!continuo) apito(true);
+    msg(p ? `✓ ${p.n}` : `✓ ${cod} — não está na base (entra só com o código)`, p ? 'ok' : 'warn');
+  }
+  if (!continuo && !validade) { const v = document.querySelector('.item [data-v]'); if (v) v.focus(); }
 }
 
 /* ---------- lista ---------- */
@@ -203,7 +221,7 @@ $('lista').addEventListener('input', e => {
 const perguntar = t => new Promise(ok => { const d = $('dlg'); $('dlgTxt').textContent = t; const fim = v => { d.close(); ok(v); }; $('dlgSim').onclick = () => fim(true); $('dlgNao').onclick = () => fim(false); d.showModal(); empilhar('dlg'); }).finally(() => desempilhar('dlg'));
 
 /* ---------- câmera ao vivo (bipa sozinho, contínuo) ---------- */
-let fluxo = null, laco = null, ultimo = { c: '', t: 0 }, luz = false;
+let fluxo = null, laco = null, ultimo = { c: '', t: 0 }, luz = false, pendente = null;
 async function lerQuadro(v) { if (!v.videoWidth) return ''; const d = await criarDetector(); if (!d) return ''; try { const r = await d.detect(v); return r.length ? r[0].rawValue : ''; } catch { return ''; } }
 function fotoDoVideo(v) { const k = Math.min(1, 1100 / Math.max(v.videoWidth, v.videoHeight)), c = document.createElement('canvas'); c.width = v.videoWidth * k; c.height = v.videoHeight * k; c.getContext('2d').drawImage(v, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .72); }
 async function abrirCamera() {
@@ -214,20 +232,36 @@ async function abrirCamera() {
   const v = $('vid'); v.srcObject = fluxo; await v.play().catch(() => { });
   const tr = fluxo.getVideoTracks()[0]; luz = false; try { $('camLuz').hidden = !(tr.getCapabilities?.().torch); } catch { $('camLuz').hidden = true; }
   $('cam').classList.add('on'); empilhar('cam'); $('camMsg').textContent = 'Aponte para o código de barras…';
+  let anterior = '';
   const rodar = async () => {
     if (!fluxo) return;
-    const c = (await lerQuadro(v) || '').trim();
-    if (c && !(c === ultimo.c && Date.now() - ultimo.t < 3000)) {
-      ultimo = { c, t: Date.now() }; incluir(c, fotoDoVideo(v), true);
-      $('mira').classList.add('ok'); setTimeout(() => $('mira').classList.remove('ok'), 600);
-      const p = acharProd(c); $('camMsg').textContent = `✓ ${p ? p.n : c} · ${itens.length} item(ns). Próximo…`;
+    if (!pendente) {
+      const c = (await lerQuadro(v) || '').trim();
+      /* só aceita se ler o MESMO código em 2 quadros seguidos e não for o que acabou de confirmar */
+      if (ultimo.c && c !== ultimo.c) ultimo = { c: '', t: 0 };   /* saiu da etiqueta confirmada: libera de novo */
+      if (c && c === anterior && c !== ultimo.c) { mostrarConf(c, fotoDoVideo(v)); anterior = ''; }
+      else anterior = c;
     }
-    laco = setTimeout(rodar, 250);
+    laco = setTimeout(rodar, 200);
   };
   rodar(); return true;
 }
-function fecharCamera() { clearTimeout(laco); laco = null; if (fluxo) fluxo.getTracks().forEach(t => t.stop()); fluxo = null; $('vid').srcObject = null; $('cam').classList.remove('on'); }
+function fecharCamera() { pendente = null; $('conf').hidden = true; clearTimeout(laco); laco = null; if (fluxo) fluxo.getTracks().forEach(t => t.stop()); fluxo = null; $('vid').srcObject = null; $('cam').classList.remove('on'); }
 $('camLuz').onclick = async () => { try { luz = !luz; await fluxo.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: luz }] }); } catch { } };
+function mostrarConf(c, foto) {
+  pendente = { c, foto }; apito(true);
+  const p = acharProd(c); $('cfNome').textContent = p ? p.n : 'NÃO ESTÁ NA BASE'; $('cfNome').className = 'cf-nome' + (p ? '' : ' semcad');
+  const ja = itens.filter(i => i.barras === c.toUpperCase()).reduce((s, i) => s + (Number(i.qtd) || 0), 0);
+  $('cfCod').textContent = c + (ja ? ` · já coletado: ${ja}` : ''); $('cfQtd').value = 1; $('cfVenc').max = hoje();
+  $('conf').hidden = false; $('mira').classList.add('ok'); $('camMsg').textContent = 'Confira e confirme';
+}
+function fecharConf() { pendente = null; $('conf').hidden = true; $('mira').classList.remove('ok'); $('camMsg').textContent = `${itens.length} item(ns). Aponte para o próximo…`; }
+$('cfMenos').onclick = () => { $('cfQtd').value = Math.max(1, (Number(String($('cfQtd').value).replace(',', '.')) || 1) - 1); };
+$('cfMais').onclick = () => { $('cfQtd').value = (Number(String($('cfQtd').value).replace(',', '.')) || 0) + 1; };
+$('cfOk').onclick = () => { if (!pendente) return; const q = Number(String($('cfQtd').value).replace(',', '.')); if (!(q > 0)) return toast('Quantidade precisa ser maior que zero.');
+  incluir(pendente.c, pendente.foto, true, q, $('cfVenc').value); ultimo = { c: pendente.c, t: Date.now() }; try { navigator.vibrate && navigator.vibrate(40); } catch { } fecharConf(); };
+$('cfDe').onclick = () => { ultimo = { c: '', t: 0 }; fecharConf(); };
+
 $('camFim').onclick = () => { fecharCamera(); desempilhar('cam'); };
 
 /* ---------- botão VOLTAR do celular não tira você da tela ---------- */

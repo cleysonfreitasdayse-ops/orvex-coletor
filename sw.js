@@ -1,5 +1,5 @@
 /* ORVEX Coletor · funciona sem internet depois da primeira abertura */
-const VERSAO = 'orvex-coletor-1.0.0';
+const VERSAO = 'orvex-coletor-1.0.1';
 const ARQS = ['./', './index.html', './manifest.webmanifest', './icone-192.png', './icone-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
